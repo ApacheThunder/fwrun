@@ -76,6 +76,9 @@ void loader_run() {
 	*((vu32*)0x02FFFE04) = (u32)0xE59FF018;
 	*((vu32*)0x02FFFE24) = (u32)0x02FFFE04;
 
+    // arm7 reads params and the unpacked firmware straight from main RAM
+    DC_FlushAll();
+
     nocashMessage("resetARM7()");
     resetARM7(BOOTLOADER_ARM7LOCATION);
 

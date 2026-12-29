@@ -92,11 +92,10 @@ int main(void) {
 	ShowText();
 	#endif
 
+	memset(&params, 0, sizeof params);
 	params.isDsi = isDSiMode();
-	params.hasCart = 0;
 	
 	printf("fwrun\n\n");
-	memset(&params, sizeof params, 1);
 
 	if (!fatInitDefault()) {
 		ShowText();

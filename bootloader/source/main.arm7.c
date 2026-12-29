@@ -53,6 +53,9 @@
 
 extern fwunpackParams* params;
 
+// Private copies in VRAM. The originals are in fwrun's main RAM, which gets overwritten by the cart's arm9 binary.
+static fwunpackParams bootParams;
+
 /*-------------------------------------------------------------------------
 External functions
 --------------------------------------------------------------------------*/
@@ -364,7 +367,10 @@ void arm7_resetMemory () {
 u32 arm7_loadBinary (void) {
 	u32 errorCode;
 	
-	tDSiHeader* twlHeaderTemp = (tDSiHeader*)TMP_HEADER; // Use same region cheat engine goes. Cheat engine will replace this later when it's not needed.
+	// Kept in VRAM. A full 0x1000 byte header at TMP_HEADER would overwrite the arm9 bootloader code, which is
+	// still running at 0x02FFC800 (a mirror of 0x027FC800).
+	static tDSiHeader twlHeaderBuffer;
+	tDSiHeader* twlHeaderTemp = &twlHeaderBuffer;
 
 	// Init card
 	errorCode = cardInit((tNDSHeaderExt*)twlHeaderTemp, &chipID);
@@ -464,9 +470,12 @@ static void setMemoryAddress(const tNDSHeader* ndsHeader) {
 void arm7_main (void) {
 	
 	u32 errorCode;
-	bool noCart = (params->hasCart == 0);
+
+	// Must happen before the cart is loaded. Arm9 flushed its cache before starting us, so main RAM is up to date.
+	bootParams = *params;
+	bool noCart = (bootParams.hasCart == 0);
 		
-	if (params->isDsi && (REG_SCFG_EXT & BIT(31))) {
+	if (bootParams.isDsi && (REG_SCFG_EXT & BIT(31))) {
 		REG_MBK9=0xFCFFFF0F;
 		*((vu32*)REG_MBK1)=0x8D898581;
 		*((vu32*)REG_MBK2)=0x8C888480;
@@ -492,13 +501,13 @@ void arm7_main (void) {
 	// Get ARM7 to clear RAM
 	arm7_resetMemory();
 	
-	if (RELOC_BOOT7) copyLoop(params->boot7.ramaddr, params->boot7.tmpaddr, params->boot7.size);
-	if (RELOC_BOOT9) copyLoop(params->boot9.ramaddr, params->boot9.tmpaddr, params->boot9.size);
-	if (RELOC_GUI7) copyLoop(params->gui7.ramaddr, params->gui7.tmpaddr, params->gui7.size);
-	if (RELOC_GUI9) copyLoop(params->gui9.ramaddr, params->gui9.tmpaddr, params->gui9.size);
-	if (RELOC_GUIDATA) copyLoop(params->guidata.ramaddr, params->guidata.tmpaddr, params->guidata.size);
+	if (RELOC_BOOT7) copyLoop(bootParams.boot7.ramaddr, bootParams.boot7.tmpaddr, bootParams.boot7.size);
+	if (RELOC_BOOT9) copyLoop(bootParams.boot9.ramaddr, bootParams.boot9.tmpaddr, bootParams.boot9.size);
+	if (RELOC_GUI7) copyLoop(bootParams.gui7.ramaddr, bootParams.gui7.tmpaddr, bootParams.gui7.size);
+	if (RELOC_GUI9) copyLoop(bootParams.gui9.ramaddr, bootParams.gui9.tmpaddr, bootParams.gui9.size);
+	if (RELOC_GUIDATA) copyLoop(bootParams.guidata.ramaddr, bootParams.guidata.tmpaddr, bootParams.guidata.size);
 	
-	if (params->isDsi && (REG_SNDEXTCNT != 0) && (REG_SCFG_EXT & BIT(31)))REG_SCFG_ROM = 0x703;
+	if (bootParams.isDsi && (REG_SNDEXTCNT != 0) && (REG_SCFG_EXT & BIT(31)))REG_SCFG_ROM = 0x703;
 
 	errorOutput(ERR_STS_LOAD_BIN, false);
 	
@@ -509,7 +518,7 @@ void arm7_main (void) {
 		if (errorCode)errorOutput(errorCode, true);
 	}
 
-	if (params->isDsi && (REG_SNDEXTCNT != 0) && (REG_SCFG_EXT & BIT(31))) {
+	if (bootParams.isDsi && (REG_SNDEXTCNT != 0) && (REG_SCFG_EXT & BIT(31))) {
 		if (cdcReadReg(CDC_SOUND, 0x22) == 0xF0) {
 			// Switch touch mode to NTR
 			*(u16*)0x4004700 = 0x800F;
@@ -525,8 +534,8 @@ void arm7_main (void) {
 
 	if (!noCart)setMemoryAddress(ndsHeader);
 
-	*((vu32*)0x027FC024) = (u32)params->boot9.ramaddr;
-	*((vu32*)0x027FC034) = (u32)params->boot7.ramaddr;
+	*((vu32*)0x027FC024) = (u32)bootParams.boot9.ramaddr;
+	*((vu32*)0x027FC034) = (u32)bootParams.boot7.ramaddr;
 		
 	ipcSendState(ARM7_BOOTBIN);
 

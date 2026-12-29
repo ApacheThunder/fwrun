@@ -75,7 +75,8 @@ static inline void dmaFill(const void* src, void* dest, uint32 size) {
 }
 
 static inline void copyLoop (u32* dest, const u32* src, size_t size) {
-	do { *dest++ = *src++; } while (size -= 4);
+	// Rounds up to whole words. Safe for sizes that are zero or not a multiple of 4.
+	for (size_t i = 0; i < size; i += 4) *dest++ = *src++;
 }
 
 static inline void ipcSendState(uint8_t state) {
