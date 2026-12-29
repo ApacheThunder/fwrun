@@ -70,11 +70,12 @@ extern void arm7_reset (void);
 #define TMP_HEADER			0x027FC000
 #define TEMP_ARM9_START_ADDRESS (*(vu32*)0x02FFFFF4)
 
-// #define NTR_CARTARM9 0x02320000
-// #define NTR_CARTARM9ALT 0x02200000
-// #define NTR_CARTARM9 0x02004000
-#define NTR_CARTARM9 0x02200000
-#define NTR_CARTARM7 0x022C0000
+// Memory map the DS firmware uses for a cart (from its boot code, which applies the same limits)
+#define CART_RAM_START		0x02000000
+#define CART_ARM9_END		0x022C0000	// arm9 binary must end before this
+#define CART_ARM7_TEMP		0x022C0000	// arm7 binaries for 0x02300000 and up are staged here until the game is started
+#define CART_ARM7_TEMP_SIZE	0x00040000
+#define CART_RAM_END		0x02300000	// firmware menu is above this
 #define REG_GPIO_WIFI *(vu16*)0x4004C04
 #define BASE_DELAY (100)
 
@@ -370,6 +371,12 @@ void arm7_resetMemory () {
 	arm7_readFirmware((u32)0x000000, (u8*)0x027FF830, 0x20);
 }
 
+// How much of a binary fits between start and end
+static u32 limitSize (u32 dest, u32 size, u32 start, u32 end) {
+	if (dest < start || dest >= end) return 0;
+	return (size > end - dest) ? end - dest : size;
+}
+
 u32 arm7_loadBinary (void) {
 	u32 errorCode;
 	
@@ -384,13 +391,25 @@ u32 arm7_loadBinary (void) {
 
 	ndsHeader = loadHeader(twlHeaderTemp); // copy twlHeaderTemp to ndsHeader location
 
-	u32 Arm9Size = ndsHeader->arm9binarySize;
-	u32 MaxArm9Size = 0x09FFFF; // DS firwmare appears able to relocate it self if the cart's arm binary would be large enough to over write it... but that doesn't seem to happen in our case so must cap arm9 reads for now.
-	
-	if (Arm9Size > MaxArm9Size)Arm9Size = MaxArm9Size;
-	
-	cardRead(ndsHeader->arm9romOffset, (u32*)ndsHeader->arm9destination, Arm9Size);
-	cardRead(ndsHeader->arm7romOffset, (u32*)NTR_CARTARM7, ndsHeader->arm7binarySize);
+	// Games expect unused memory to be zero. The firmware would normally do this right before loading the cart, but
+	// that is patched out (see fwpatch.c) because it would erase what we load here.
+	for (vu32* p = (vu32*)CART_RAM_START; p < (vu32*)CART_RAM_END; p++) *p = 0;
+
+	u32 arm9Dest = (u32)ndsHeader->arm9destination;
+	u32 arm9Size = limitSize(arm9Dest, ndsHeader->arm9binarySize, CART_RAM_START, CART_ARM9_END);
+	cardRead(ndsHeader->arm9romOffset, (u32*)arm9Dest, arm9Size);
+
+	// The header must keep the real arm7 address. The firmware reads it on startup, points the header at the staging
+	// area by itself, and moves the binary to the real address when the game is started.
+	u32 arm7Dest = (u32)ndsHeader->arm7destination;
+	u32 arm7Size = ndsHeader->arm7binarySize;
+	if (arm7Dest >= CART_RAM_END) {
+		arm7Dest = CART_ARM7_TEMP;
+		if (arm7Size > CART_ARM7_TEMP_SIZE) arm7Size = CART_ARM7_TEMP_SIZE;
+	} else {
+		arm7Size = limitSize(arm7Dest, arm7Size, CART_RAM_START, CART_RAM_END);
+	}
+	cardRead(ndsHeader->arm7romOffset, (u32*)arm7Dest, arm7Size);
 	
 	// Fix Pokemon games needing header data.
 	// copyLoop((u32*)NDS_HEADER_POKEMON, (u32*)NDS_HEADER, 0x170);
@@ -444,15 +463,15 @@ static void setMemoryAddress(const tNDSHeader* ndsHeader) {
 	*((u32*)0x027FF804) = chipID;					// Command10CardID
 	*((u16*)0x027FF808) = ndsHeader->headerCRC16;	// Header Checksum, CRC-16 of [000h-15Dh]
 	*((u16*)0x027FF80A) = ndsHeader->secureCRC16;	// Secure Area Checksum, CRC-16 of [ [20h]..7FFFh]
+	*((u16*)0x027FF80C) = 0;						// Header CRC okay
+	*((u16*)0x027FF80E) = 0;						// Secure area okay
+	*((u16*)0x027FF810) = 0xFFFF;					// Boot handler task
+	*((u16*)0x027FF812) = 0;						// Secure disable (firmware refuses the cart if this is 1)
+	*((u16*)0x027FF814) = 0;						// No debug connection
+	*((u16*)0x027FF816) = 0;						// RTC okay
+	*((u8*)0x027FF818) = 0;							// Firmware resets the clock settings if bit 0 is set
 	*((u16*)0x027FF850) = 0x5835;
-	*((u32*)0x027FF860) = (u32)ndsHeader->arm7executeAddress;
-		
-	// Extra bits
-	*((u16*)0x027FF869) = 0x03FE;
-	*((u16*)0x027FF874) = 0x4F5D;
-	 *((u8*)0x027FF880) = 0x03;
-	 *((u8*)0x027FF884) = 0x02;
-	*((u32*)0x027FF890) = 0x30002A02;
+	// 0x027FF860-0x027FF895 is cleared and filled in by the firmware itself
 	
 	// Copies of above
 	*((u32*)0x027FFC00) = chipID;					// CurrentCardID
@@ -463,12 +482,6 @@ static void setMemoryAddress(const tNDSHeader* ndsHeader) {
 	*((u16*)0x027FFC40) = 0x01;						// Boot Indicator -- EXTREMELY IMPORTANT!!! Thanks to cReDiAr
 	
 	(*(vu32*)0x027FFFF4) = 0;
-	
-	// Smaller copy of header? This is what's present in memory during DS firmware boot up at least...
-	copyLoop((u32*)0x0235621C, (u32*)NDS_HEADER, 0xE0);
-	*((u32*)0x0235621C) = 0xFFFFFFFF;
-	
-	*((u32*)0x027FFE38) = (u32)NTR_CARTARM7;
 	
 	copyLoop((u32*)0x023FF000, (u32*)0x027FF000, 0x1000);
 }

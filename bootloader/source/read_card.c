@@ -434,7 +434,7 @@ void cardRead (u32 src, u32* dest, size_t size)
 		readSize = size < CARD_DATA_BLOCK_SIZE ? size : CARD_DATA_BLOCK_SIZE;
 		cardParamCommand (CARD_CMD_DATA_READ, src,
 			portFlags | CARD_ACTIVATE | CARD_nRESET | CARD_BLK_SIZE(1),
-			dest, readSize);
+			dest, (readSize + 3)/sizeof(*dest));	// length is in words
 		src += readSize;
 		dest += readSize/sizeof(*dest);
 		size -= readSize;

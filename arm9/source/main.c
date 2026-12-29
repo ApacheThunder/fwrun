@@ -188,8 +188,9 @@ int main(void) {
 		if (!CartWasMissing) {
 			ALIGN(4) sNDSHeaderExt* ndsHeaderExt = (sNDSHeaderExt*)malloc(sizeof(sNDSHeaderExt));
 			if (REG_SCFG_MC == 0x10)enableSlot1();
-			cardInit(ndsHeaderExt);
-			params.hasCart = 0x00000001;
+			// boot without the cart if it cant be read
+			if (ndsHeaderExt && cardInit(ndsHeaderExt) == 0) params.hasCart = 0x00000001;
+			else warn("The DS Card couldn't be read.\nStarting without it.");
 		}
 	}
 	
