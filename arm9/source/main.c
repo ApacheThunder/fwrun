@@ -53,9 +53,9 @@ int fwRead() {
 	printf("got key1 (%X,%X)\n", params.key1data, swiCRC16(0xFFFF, params.key1data, KEY1_SIZE));
 
 	printf("reading header...");
-	image = openDataFile(config.firmware);
+	image = openFirmware();
 	if (!image) {
-		printf("\n%s not found!\n", config.firmware);
+		printf("\n%s%s not found!\n", config.firmware[0] == '/' ? "" : config.folder, config.firmware);
 		return 1;
 	}
 	/*fseek(fw_bin, 0, SEEK_END);

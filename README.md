@@ -34,6 +34,7 @@ fwrun/
 ## settings
 fwrun works without fwrun.ini. to change something, copy the [fwrun.ini](fwrun.ini) from this repo and edit it:
 
+- `folder`: the folder with the firmware, if you want to use another one than `fwrun`. bios7.bin can be in there too, but fwrun.ini has to stay in one of the places above
 - `firmware`: the name of the firmware file to start, so you can keep more than one in the folder
 - `skip_health_safety`: `1` goes to the menu without the health and safety page. this only changes the firmware in memory
 
