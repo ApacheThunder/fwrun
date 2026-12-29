@@ -38,7 +38,7 @@
 #include <nds/ipc.h>
 
 #include "common.h"
-#include "miniconsole.h"
+#include "miniConsole.h"
 
 volatile int arm9_stateFlag = ARM9_BOOT;
 volatile u32 arm9_errorCode = 0xFFFFFFFF;
