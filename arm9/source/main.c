@@ -85,6 +85,22 @@ void ShowText() {
 	BG_PALETTE_SUB[255] = RGB15(0,0,0);
 }
 
+void HideText() {
+	BG_PALETTE_SUB[255] = RGB15(31,31,31);
+}
+
+void warn(const char* message) {
+	ShowText();
+	printf("\n%s\nPress A to continue...\n", message);
+	do {
+		swiWaitForVBlank();
+		scanKeys();
+	} while (!(keysDown() & KEY_A));
+	#ifndef DEBUGMODE
+	HideText();
+	#endif
+}
+
 int main(void) {
 
 	InitGUI();

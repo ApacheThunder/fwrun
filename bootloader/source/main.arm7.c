@@ -307,6 +307,7 @@ void arm7_readFirmware (uint32 address, uint8 * buffer, uint32 size) {
 void arm7_resetMemory () {
 	int i, reg;
 	u8 settings1, settings2;
+	u16 settingsOffset;
 
 	REG_IME = 0;
 
@@ -349,15 +350,20 @@ void arm7_resetMemory () {
 	(*(vu32*)(0x04000000-8)) = ~0; //VBLANK_INTR_WAIT_FLAGS, ARM7 version
 	
 	// Reload DS Firmware settings
-	arm7_readFirmware((u32)0x03FE70, &settings1, 0x1);
-	arm7_readFirmware((u32)0x03FF70, &settings2, 0x1);
+	arm7_readFirmware(FW_USER_SETTINGS_PTR, (u8*)&settingsOffset, sizeof(settingsOffset));
+	u32 userSettingsAddr = settingsOffset * 8;
+	if (!isValidSettingsAddr(userSettingsAddr)) userSettingsAddr = 0x03FE00;
 
-	if (settings1 > settings2) {
-		arm7_readFirmware((u32)0x03FE00, (u8*)0x027FFC80, 0x70);
-		arm7_readFirmware((u32)0x03FF00, (u8*)0x027FFD80, 0x70);
+	arm7_readFirmware(userSettingsAddr + 0x070, &settings1, 0x1);
+	arm7_readFirmware(userSettingsAddr + 0x170, &settings2, 0x1);
+
+	// The update counter wraps at 0x7F, so slot 2 is only newer if it is exactly one ahead
+	if (settings2 == ((settings1 + 1) & 0x7F)) {
+		arm7_readFirmware(userSettingsAddr + 0x100, (u8*)0x027FFC80, 0x70);
+		arm7_readFirmware(userSettingsAddr, (u8*)0x027FFD80, 0x70);
 	} else {
-		arm7_readFirmware((u32)0x03FF00, (u8*)0x027FFC80, 0x70);
-		arm7_readFirmware((u32)0x03FE00, (u8*)0x027FFD80, 0x70);
+		arm7_readFirmware(userSettingsAddr, (u8*)0x027FFC80, 0x70);
+		arm7_readFirmware(userSettingsAddr + 0x100, (u8*)0x027FFD80, 0x70);
 	}
 
 	// Load FW header
