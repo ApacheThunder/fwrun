@@ -128,7 +128,12 @@ int main(void) {
 	}
 
 	printf("1) begin unpacking\n");
-	fwunpack_stage1();
+	if (fwunpack_stage1()) {
+		ShowText();
+		printf("unpacking boot code failed!\n");
+		hang();
+		return 1;
+	}
 
 	printf("2) patch bootcode\n");
 	if (fwpatch()) {
@@ -139,7 +144,12 @@ int main(void) {
 	}
 
 	printf("3) finish unpacking\n");
-	fwunpack_stage3();
+	if (fwunpack_stage3()) {
+		ShowText();
+		printf("unpacking gui failed!\n");
+		hang();
+		return 1;
+	}
 
 	printf("4) patch preferences\n");
 	patch_preferences();
