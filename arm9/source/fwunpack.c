@@ -105,7 +105,7 @@ int fwunpack_stage1() {
 		printf ("flashme, use part2\n");
 		fwHeader fmheader;
 		fetchSeek(0x3F680);
-		nextBlock(&fmheader, sizeof(fwHeader));
+		nextBlock((u8*)&fmheader, sizeof(fwHeader));
 		params.boot9.romaddr = fmheader.part1_romaddr * (4 << ((fmheader.shift_amounts>>0) & 7));
 		params.boot9.ramaddr = (u8*)(0x02800000 - fmheader.part1_ramaddr * (4 << ((fmheader.shift_amounts>>3) & 7)));
 
