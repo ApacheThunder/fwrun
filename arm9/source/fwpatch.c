@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "main.h"
+#include "config.h"
 #include "fwunpack.h"
 
 void* memmem(const void* haystack, size_t haystacklen, const void* needle, size_t needlelen);
@@ -86,6 +87,51 @@ static void patchCartLoad(u8* boot7, u32 size) {
     else if (!params.isDsi) warn("Unknown firmware version.\nDS Cards may not start.");
 }
 
+static const int menuStateCode[] = {
+    0x48FF, 0x6AC0, // ldr r0, =menu; ldr r0, [r0, #0x2C] (current step)
+    0x280A, 0xD8FF, // cmp r0, #10; bhi done
+    0x1800, 0x4478, // add r0, r0, r0; add r0, pc
+    0x8900, 0x0400, // ldrh r0, [r0, #8]; lsl r0, #16
+    0x1400, 0x4478, // asr r0, #16; add r0, pc
+    0x4700          // bx r0
+    // followed by the jump table. steps 0-2 are the health and safety page: fade in, wait, fade out
+};
+static const int warningFadeOutCode[] = {
+    0x290F, 0xDCFF, // cmp r1, #15 (frames); bgt show_menu
+    0x0108, 0x210F, // lsl r0, r1, #4; mov r1, #15
+    -1, -1,         // blx divide
+    0x2110, 0x1A09, // mov r1, #16; sub r1, r1, r0
+    0x0200, 0x4301, // lsl r0, #8; orr r1, r0
+    0x48FF, 0x8001, // ldr r0, =0x04001052; strh r1, [r0]
+    0x48FF, 0x6880, // ldr r0, =frames; ldr r0, [r0, #8]
+    0x280F, 0xD1FF, // cmp r0, #15; bne return
+    0x49FF, 0x6E8A, // ldr r1, =flags; ldr r2, [r1, #0x68]
+    0x2001, 0x4382, // mov r0, #1; bic r2, r0 (hide the text)
+    0x668A, 0x48FF, // str r2, [r1, #0x68]; ldr r0, =0xFFFFFDFF
+    0x4002, 0x668A, // and r2, r0; str r2, [r1, #0x68]
+    0xE0FF          // b return
+};
+
+// Skip the health and safety page, with the same changes as flashme makes: start with the fade out, and make that take
+// one frame instead of 15
+static void patchHealthSafety(u8* boot9, u32 size) {
+    u16* state = findCode(boot9, size, menuStateCode, 11);
+    if (state && state[11] == state[11 + 2]) {
+        printf("health and safety is already skipped\n");
+        return;
+    }
+    u16* fade = findCode(boot9, size, warningFadeOutCode, 25);
+    if (!state || !fade) {
+        warn("Unknown firmware version.\nCan't skip health and safety.");
+        return;
+    }
+    printf("patch boot9 health and safety\n");
+    state[11] = state[11 + 2];
+    fade[0] = 0x2901;   // cmp r1, #1
+    fade[14] = 0x2801;  // cmp r0, #1
+    fade[24] = 0;       // continue with show_menu
+}
+
 int fwpatch() {
 
     // special region 0 offset in boot7
@@ -118,6 +164,7 @@ int fwpatch() {
     for (u32 i = 0; i < 7; i++) {
         memset(sect9n0 + nop9n0[i].offset, 0, nop9n0[i].size);
     }
+    if (config.skipHealthSafety) patchHealthSafety(search9, params.boot9.size);
 
     return 0;
 

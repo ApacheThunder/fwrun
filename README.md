@@ -19,7 +19,23 @@ this will produce an fwrun.nds file
 
 you will also need firmware.bin (nds firmware flash chip image) and bios7.bin (nds arm7 bios) which must be acquired from a real ds (bios7.bin can be dumped from a dsi or 3ds in ntr mode, but firmware.bin must be dumped from an nds) using something like fwtool
 
-place these files in the same directory as fwrun.nds and you should be ready to go
+place these files in a folder called `fwrun`, next to fwrun.nds or in the root of the sd card, and you should be ready to go:
+```
+fwrun.nds
+fwrun/
+    firmware.bin
+    bios7.bin
+    fwrun.ini   (optional)
+```
+
+`/nds/fwrun/`, the folder of fwrun.nds itself, the root of the sd card and `/nds/` work too
+
+
+## settings
+fwrun works without fwrun.ini. to change something, copy the [fwrun.ini](fwrun.ini) from this repo and edit it:
+
+- `firmware`: the name of the firmware file to start, so you can keep more than one in the folder
+- `skip_health_safety`: `1` goes to the menu without the health and safety page. this only changes the firmware in memory
 
 
 ## special thanks

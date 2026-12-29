@@ -7,6 +7,7 @@
 #include <string.h>
 #include <fat.h>
 
+#include "config.h"
 #include "fwpatch.h"
 #include "loader_arm9.h"
 #include "prefcompat.h"
@@ -36,9 +37,11 @@ int fwRead() {
 
 #ifndef EMBEDDED_BIOS7
 	printf("reading bios7.bin...");
-	FILE* bios7 = fopen("bios7.bin", "rb");
-	if (!bios7)bios7 = fopen("nds/bios7.bin", "rb");
-	if (!bios7) return 1;
+	FILE* bios7 = openDataFile("bios7.bin");
+	if (!bios7) {
+		printf("\nbios7.bin not found!\n");
+		return 1;
+	}
 	fseek(bios7, BIOS7_KEY1_OFFSET, SEEK_SET);
 	params.key1data = malloc(KEY1_SIZE);
 	fread(params.key1data, 1, KEY1_SIZE, bios7);
@@ -50,9 +53,11 @@ int fwRead() {
 	printf("got key1 (%X,%X)\n", params.key1data, swiCRC16(0xFFFF, params.key1data, KEY1_SIZE));
 
 	printf("reading header...");
-	image = fopen("firmware.bin", "rb");
-	if (!image)image = fopen("/nds/firmware.bin", "rb");
-	if (!image) return 1;
+	image = openDataFile(config.firmware);
+	if (!image) {
+		printf("\n%s not found!\n", config.firmware);
+		return 1;
+	}
 	/*fseek(fw_bin, 0, SEEK_END);
 	size_t fw_size = ftell(fw_bin);
 	fseek(fw_bin, 0, SEEK_SET);*/
@@ -134,6 +139,8 @@ int main(void) {
 		hang();
 		return 1;
 	}
+
+	loadConfig();
 
 	if (fwRead()) {
 		ShowText();
