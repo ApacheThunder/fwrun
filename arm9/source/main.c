@@ -11,7 +11,6 @@
 #include "loader_arm9.h"
 #include "prefcompat.h"
 #include "encryption.h"
-#include "read_card.h"
 #include "nds_card.h"
 #include "tonccpy.h"
 
@@ -101,6 +100,22 @@ void warn(const char* message) {
 	#endif
 }
 
+// Returns if the card can be used. Remembers its header, in case the bootloader cant read it again
+static bool useCard(const u32* header, u32 chipID) {
+	if (isValidHeader(header)) {
+		memcpy(params.cardHeader, header, sizeof(params.cardHeader));
+		params.cardChipID = chipID;
+		return true;
+	}
+	const u16* header16 = (const u16*)header;
+	ShowText();
+	printf("\nchip id    %08X\nstart      %08X %08X\nlogo crc   %04X\nheader crc %04X, should be %04X\n",
+		(unsigned int)chipID, (unsigned int)header[0], (unsigned int)header[1], header16[0x15C/2],
+		header16[0x15E/2], swiCRC16(0xFFFF, (void*)header, 0x15E));
+	warn("The DS Card couldn't be read.\nStarting without it.");
+	return false;
+}
+
 int main(void) {
 
 	InitGUI();
@@ -179,18 +194,20 @@ int main(void) {
 			getHeader (ndsHeader);
 		} while (ndsHeader[0] == 0xFFFFFFFF);
 		if (!noCart) {
-			params.hasCart = 0x00000001;
 			for(int i = 0; i < 30; i++)swiWaitForVBlank();
+			getHeader (ndsHeader);
+			if (useCard(ndsHeader, getChipID())) params.hasCart = 0x00000001;
 		}
 		consoleClear();
 	} else if (REG_SCFG_EXT & BIT(31)) {
 		bool CartWasMissing = (REG_SCFG_MC == 0x11);
 		if (!CartWasMissing) {
-			ALIGN(4) sNDSHeaderExt* ndsHeaderExt = (sNDSHeaderExt*)malloc(sizeof(sNDSHeaderExt));
-			if (REG_SCFG_MC == 0x10)enableSlot1();
+			static u32 cardHeader[0x200/sizeof(u32)];
+			u32 chipID = 0;
 			// boot without the cart if it cant be read
-			if (ndsHeaderExt && cardInit(ndsHeaderExt) == 0) params.hasCart = 0x00000001;
-			else warn("The DS Card couldn't be read.\nStarting without it.");
+			checkCard(cardHeader, &chipID);
+			if (useCard(cardHeader, chipID)) params.hasCart = 0x00000001;
+			consoleClear();
 		}
 	}
 	

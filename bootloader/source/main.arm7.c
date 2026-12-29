@@ -100,16 +100,6 @@ void EnableSlot1() {
 	leaveCriticalSection(oldIME);
 }
 
-static tNDSHeader* loadHeader(tDSiHeader* twlHeaderTemp) {
-	tNDSHeader* ntrHeader = (tNDSHeader*)NDS_HEADER;
-	*ntrHeader = twlHeaderTemp->ndshdr;
-	if (ntrHeader->unitCode > 0) {
-		tDSiHeader* dsiHeader = (tDSiHeader*)TWL_HEADER; // __DSiHeader
-		*dsiHeader = *twlHeaderTemp;
-	}
-	return ntrHeader;
-}
-
 static void NDSTouchscreenMode(void) {
 	u8 volLevel = 0xA7;
 
@@ -380,16 +370,15 @@ static u32 limitSize (u32 dest, u32 size, u32 start, u32 end) {
 u32 arm7_loadBinary (void) {
 	u32 errorCode;
 	
-	// Kept in VRAM. A full 0x1000 byte header at TMP_HEADER would overwrite the arm9 bootloader code, which is
-	// still running at 0x02FFC800 (a mirror of 0x027FC800).
-	static tDSiHeader twlHeaderBuffer;
-	tDSiHeader* twlHeaderTemp = &twlHeaderBuffer;
+	static tNDSHeaderExt cardHeader;
 
 	// Init card
-	errorCode = cardInit((tNDSHeaderExt*)twlHeaderTemp, &chipID);
+	errorCode = cardInit(&cardHeader, &chipID, bootParams.cardHeader, bootParams.cardChipID,
+		bootParams.isDsi && (REG_SCFG_EXT & BIT(31)));
 	if (errorCode)return errorCode;
 
-	ndsHeader = loadHeader(twlHeaderTemp); // copy twlHeaderTemp to ndsHeader location
+	ndsHeader = (tNDSHeader*)NDS_HEADER;
+	*ndsHeader = *(tNDSHeader*)&cardHeader;
 
 	// Games expect unused memory to be zero. The firmware would normally do this right before loading the cart, but
 	// that is patched out (see fwpatch.c) because it would erase what we load here.
@@ -397,6 +386,8 @@ u32 arm7_loadBinary (void) {
 
 	u32 arm9Dest = (u32)ndsHeader->arm9destination;
 	u32 arm9Size = limitSize(arm9Dest, ndsHeader->arm9binarySize, CART_RAM_START, CART_ARM9_END);
+	// The bios skips arm9 binaries before the secure area. Some flashcarts only use the arm7 binary
+	if (ndsHeader->arm9romOffset < CARD_SECURE_AREA_OFFSET) arm9Size = 0;
 	cardRead(ndsHeader->arm9romOffset, (u32*)arm9Dest, arm9Size);
 
 	// The header must keep the real arm7 address. The firmware reads it on startup, points the header at the staging

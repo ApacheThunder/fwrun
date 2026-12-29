@@ -47,6 +47,9 @@ typedef struct {
     fwType type;
     u32 isDsi;
 	u32 hasCart;
+	// what the arm9 read from the card, only set if the header checksum is right
+	u32 cardChipID;
+	u32 cardHeader[0x200/4];
 } fwunpackParams;
 
 // Location of the user settings offset (in units of 8 bytes) in the flash header

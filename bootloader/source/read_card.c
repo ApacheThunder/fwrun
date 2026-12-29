@@ -34,11 +34,9 @@ typedef union
 	u32 key;
 } GameCode;
 
-static bool twlBlowfish = false;
-
 static bool normalChip = false;	// As defined by GBAtek, normal chip secure area is accessed in blocks of 0x200, other chip in blocks of 0x1000
 static u32 portFlags = 0;
-static u32 headerData[0x1000/sizeof(u32)] = {0};
+static u32 headerData[CARD_NDS_HEADER_SIZE/sizeof(u32)] = {0};
 static u32 secureArea[CARD_SECURE_AREA_SIZE/sizeof(u32)];
 
 static const u8 cardSeedBytes[] = {0xE8, 0x4D, 0x5A, 0xB1, 0x17, 0x8F, 0x99, 0xD5};
@@ -138,198 +136,132 @@ static void cardDelay (u16 readTimeout) {
 	TIMER_DATA(0) = 0;
 }
 
-static void switchToTwlBlowfish(tNDSHeaderExt* ndsHeader) {
-	if (twlBlowfish || ndsHeader->unitCode == 0) return;
-
-	// Used for dumping the DSi arm9i/7i binaries
-
-	u32 portFlagsKey1, portFlagsSecRead;
-	int secureBlockNumber;
-	int i;
-	u8 cmdData[8] __attribute__ ((aligned));
-	GameCode* gameCode;
-
-	// Reset card slot
-	disableSlot1();
-	for (int i = 0; i < 25; i++) {
-		while (REG_VCOUNT!=191);
-		while (REG_VCOUNT==191);
+static void waitFrames (int count) {
+	while (count-- > 0) {
+		while (REG_VCOUNT != 191);
+		while (REG_VCOUNT == 191);
 	}
-	enableSlot1();
-	for (int i = 0; i < 15; i++) {
-		while (REG_VCOUNT!=191);
-		while (REG_VCOUNT==191);
-	}
-
-	// Dummy command sent after card reset
-	cardParamCommand (CARD_CMD_DUMMY, 0,
-		CARD_ACTIVATE | CARD_nRESET | CARD_CLK_SLOW | CARD_BLK_SIZE(1) | CARD_DELAY1(0x1FFF) | CARD_DELAY2(0x3F),
-		NULL, 0);
-
-	//int iCardDevice = 1;
-
-	// Initialise blowfish encryption for KEY1 commands and decrypting the secure area
-	gameCode = (GameCode*)ndsHeader->gameCode;
-	init_keycode (gameCode->key, 1, 8, 1);
-
-	// Port 40001A4h setting for normal reads (command B7)
-	portFlags = ndsHeader->cardControl13 & ~CARD_BLK_SIZE(7);
-	// Port 40001A4h setting for KEY1 commands   (usually 001808F8h)
-	portFlagsKey1 = CARD_ACTIVATE | CARD_nRESET | (ndsHeader->cardControl13 & (CARD_WR|CARD_CLK_SLOW)) |
-		((ndsHeader->cardControlBF & (CARD_CLK_SLOW|CARD_DELAY1(0x1FFF))) + ((ndsHeader->cardControlBF & CARD_DELAY2(0x3F)) >> 16));
-
-	// Adjust card transfer method depending on the most significant bit of the chip ID
-	if (!normalChip) {
-		portFlagsKey1 |= CARD_SEC_LARGE;
-	}
-
-	// 3Ciiijjj xkkkkkxx - Activate KEY1 Encryption Mode
-	initKey1Encryption (cmdData, 1);
-	cardPolledTransfer((ndsHeader->cardControl13 & (CARD_WR|CARD_nRESET|CARD_CLK_SLOW)) | CARD_ACTIVATE, NULL, 0, cmdData);
-
-	// 4llllmmm nnnkkkkk - Activate KEY2 Encryption Mode
-	createEncryptedCommand (CARD_CMD_ACTIVATE_SEC, cmdData, 0);
-
-	if (normalChip) {
-		cardPolledTransfer(portFlagsKey1, NULL, 0, cmdData);
-		cardDelay(ndsHeader->readTimeout);
-	}
-	cardPolledTransfer(portFlagsKey1, NULL, 0, cmdData);
-
-	// Set the KEY2 encryption registers
-	REG_ROMCTRL = 0;
-	REG_CARD_1B0 = cardSeedBytes[ndsHeader->deviceType & 0x07] | (key1data.nnn << 15) | (key1data.mmm << 27) | 0x6000;
-	REG_CARD_1B4 = 0x879b9b05;
-	REG_CARD_1B8 = key1data.mmm >> 5;
-	REG_CARD_1BA = 0x5c;
-	REG_ROMCTRL = CARD_nRESET | CARD_SEC_SEED | CARD_SEC_EN | CARD_SEC_DAT;
-
-	// Update the DS card flags to suit KEY2 encryption
-	portFlagsKey1 |= CARD_SEC_EN | CARD_SEC_DAT;
-
-	// 1lllliii jjjkkkkk - 2nd Get ROM Chip ID / Get KEY2 Stream
-	createEncryptedCommand (CARD_CMD_SECURE_CHIPID, cmdData, 0);
-
-	if (normalChip) {
-		cardPolledTransfer(portFlagsKey1, NULL, 0, cmdData);
-		cardDelay(ndsHeader->readTimeout);
-	}
-	cardPolledTransfer(portFlagsKey1 | CARD_BLK_SIZE(7), NULL, 0, cmdData);
-
-	// 2bbbbiii jjjkkkkk - Get Secure Area Block
-	portFlagsSecRead = (ndsHeader->cardControlBF & (CARD_CLK_SLOW|CARD_DELAY1(0x1FFF)|CARD_DELAY2(0x3F)))
-		| CARD_ACTIVATE | CARD_nRESET | CARD_SEC_EN | CARD_SEC_DAT;
-
-    int secureAreaOffset = 0;
-	for (secureBlockNumber = 4; secureBlockNumber < 8; secureBlockNumber++) {
-		createEncryptedCommand (CARD_CMD_SECURE_READ, cmdData, secureBlockNumber);
-
-		if (normalChip) {
-			cardPolledTransfer(portFlagsSecRead, NULL, 0, cmdData);
-			cardDelay(ndsHeader->readTimeout);
-			for (i = 8; i > 0; i--) {
-				cardPolledTransfer(portFlagsSecRead | CARD_BLK_SIZE(1), secureArea + secureAreaOffset, 0x200, cmdData);
-				secureAreaOffset += 0x200/sizeof(u32);
-			}
-		} else {
-			cardPolledTransfer(portFlagsSecRead | CARD_BLK_SIZE(4) | CARD_SEC_LARGE, secureArea + secureAreaOffset, 0x1000, cmdData);
-			secureAreaOffset += 0x1000/sizeof(u32);
-		}
-	}
-
-	// Alllliii jjjkkkkk - Enter Main Data Mode
-	createEncryptedCommand (CARD_CMD_DATA_MODE, cmdData, 0);
-
-	if (normalChip) {
-		cardPolledTransfer(portFlagsKey1, NULL, 0, cmdData);
-		cardDelay(ndsHeader->readTimeout);
-    }
-	cardPolledTransfer(portFlagsKey1, NULL, 0, cmdData);
-
-	// The 0x800 bytes are modcrypted, so this function isn't ran
-	//decryptSecureArea (gameCode->key, secureArea, 1);
-
-	twlBlowfish = true;
 }
 
-
-int cardInit (tNDSHeaderExt* ndsHeader, u32* chipID)
-{
-	u32 portFlagsKey1, portFlagsSecRead;
-	normalChip = false;	// As defined by GBAtek, normal chip secure area is accessed in blocks of 0x200, other chip in blocks of 0x1000
-	int secureBlockNumber;
-	int i;
+// Send a KEY1 encrypted command. Depending on the chip type, the secure area delay goes either before the command, or
+// between sending it once without data and then again for every 0x200 bytes of data
+static void key1Command (u8 command, u32 block, u32 flags, u32* dest, u32 size, u16 readTimeout) {
 	u8 cmdData[8] __attribute__ ((aligned));
-	GameCode* gameCode;
+	createEncryptedCommand (command, cmdData, block);
 
-	// Dummy command sent after card reset
-	cardParamCommand (CARD_CMD_DUMMY, 0,
-		CARD_ACTIVATE | CARD_nRESET | CARD_CLK_SLOW | CARD_BLK_SIZE(1) | CARD_DELAY1(0x1FFF) | CARD_DELAY2(0x3F),
-		NULL, 0);
-
-	*chipID=cardReadID(CARD_CLK_SLOW);	
-	while (REG_ROMCTRL & CARD_BUSY);
-	//u32 iCheapCard=iCardId&0x80000000;
-
-	// Read the header
-	cardParamCommand (CARD_CMD_HEADER_READ, 0,
-		CARD_ACTIVATE | CARD_nRESET | CARD_CLK_SLOW | CARD_BLK_SIZE(1) | CARD_DELAY1(0x1FFF) | CARD_DELAY2(0x3F),
-		(void*)headerData, 0x200/sizeof(u32));
-
-	tonccpy(ndsHeader, headerData, 0x200);
-
-	if ((ndsHeader->unitCode != 0) || (ndsHeader->dsi_flags != 0)) {
-		// Extended header found
-		cardParamCommand (CARD_CMD_HEADER_READ, 0,
-			CARD_ACTIVATE | CARD_nRESET | CARD_CLK_SLOW | CARD_BLK_SIZE(4) | CARD_DELAY1(0x1FFF) | CARD_DELAY2(0x3F),
-			(void*)headerData, 0x1000/sizeof(u32));
-		if (ndsHeader->dsi1[0]==0xFFFFFFFF && ndsHeader->dsi1[1]==0xFFFFFFFF
-		 && ndsHeader->dsi1[2]==0xFFFFFFFF && ndsHeader->dsi1[3]==0xFFFFFFFF) {
-			toncset((u8*)headerData+0x200, 0, 0xE00);	// Clear out FFs
-		}
-		tonccpy(ndsHeader, headerData, 0x1000);
+	if (!normalChip) {
+		cardDelay(readTimeout);
+		cardPolledTransfer(flags | (size ? CARD_BLK_SIZE(4) | CARD_SEC_LARGE : 0), dest, size/sizeof(u32), cmdData);
+		return;
 	}
 
+	cardPolledTransfer(flags & ~CARD_BLK_SIZE(7), NULL, 0, cmdData);
+	cardDelay(readTimeout);
+	if (!size) {
+		cardPolledTransfer(flags, NULL, 0, cmdData);
+		return;
+	}
+	for (u32 i = 0; i < size; i += CARD_DATA_BLOCK_SIZE) {
+		cardPolledTransfer(flags | CARD_BLK_SIZE(1), dest + i/sizeof(u32), CARD_DATA_BLOCK_SIZE/sizeof(u32), cmdData);
+	}
+}
+
+static bool headerValid (const u32* header) {
+	return ((const u16*)header)[0x15E/2] == swiCRC16(0xFFFF, (void*)header, 0x15E);
+}
+
+// Turn the card slot off and on. This also puts the card in reset. (DSi only)
+// https://problemkaputt.de/gbatek.htm#dsicontrolregistersscfg
+static void powerCycleSlot (void) {
+	while ((REG_SCFG_MC & 0x0C) == 0x0C);
+	if ((REG_SCFG_MC & 0x0C) == 0x08) {
+		REG_SCFG_MC = (REG_SCFG_MC & ~0x0C) | 0x0C;	// request power off
+		for (int i = 0; i < 30 && (REG_SCFG_MC & 0x0C); i++) waitFrames(1);
+	}
+	waitFrames(10);
+	REG_SCFG_MC = (REG_SCFG_MC & ~0x0C) | 0x04;		// on, in reset
+	waitFrames(2);
+	REG_SCFG_MC = (REG_SCFG_MC & ~0x0C) | 0x08;		// on
+	waitFrames(2);
+}
+
+// Release the card from reset and read its header and chip id. startFrames is how long the card gets to start
+static bool readHeader (u32* chipID, int startFrames, u32 dummySize) {
+	const u32 rawFlags = CARD_ACTIVATE | CARD_nRESET | CARD_CLK_SLOW | CARD_DELAY1(0x1FFF) | CARD_DELAY2(0x3F);
+
+	REG_AUXSPICNTH = CARD_CR1_ENABLE | CARD_CR1_IRQ;
+	waitFrames(2);
+	REG_ROMCTRL = CARD_nRESET;
+	waitFrames(startFrames);
+
+	// Unencrypted commands: dummy, header, chip id.
+	// Only the 0x200 byte DS header is read, also from DSi cards
+	cardParamCommand (CARD_CMD_DUMMY, 0, rawFlags | dummySize, NULL, 0);
+	cardParamCommand (CARD_CMD_HEADER_READ, 0, rawFlags | CARD_BLK_SIZE(1), headerData, CARD_NDS_HEADER_SIZE/sizeof(u32));
+	*chipID = cardReadID(CARD_CLK_SLOW);
+	while (REG_ROMCTRL & CARD_BUSY);
+	return headerValid(headerData);
+}
+
+// Get ROM Chip ID in main data mode, as the firmware does to see if the card was removed
+static u32 readMainID (void) {
+	u32 id;
+	cardParamCommand (CARD_CMD_DATA_CHIPID, 0, portFlags | CARD_ACTIVATE | CARD_nRESET | CARD_BLK_SIZE(7), &id, 1);
+	return id;
+}
+
+// Start the card the same way as the arm7 bios does when a DS is turned on.
+// https://problemkaputt.de/gbatek.htm#dscartridgeprotocol
+int cardInit (tNDSHeaderExt* ndsHeader, u32* chipID, const u32* knownHeader, u32 knownChipID, bool canPowerCycle)
+{
+	u8 cmdData[8] __attribute__ ((aligned));
+
+	// The card is held in reset since the arm9 handed it over, as our ROMCTRL is still 0.
+	// Release it, and give it time to start before talking to it. Flashcarts can be slow.
+	bool valid = readHeader(chipID, 8, CARD_BLK_SIZE(5));
+
+	// Some flashcarts dont start over from only a reset
+	for (int i = 1; !valid && canPowerCycle && i < 3; i++) {
+		powerCycleSlot();
+		valid = readHeader(chipID, i * 30, i == 1 ? CARD_BLK_SIZE(5) : CARD_BLK_SIZE(1));
+	}
+
+	// The card responds, but wont give its header a second time
+	if (!valid && knownChipID == *chipID && headerValid(knownHeader)) tonccpy(headerData, knownHeader, CARD_NDS_HEADER_SIZE);
+
+	toncset(ndsHeader, 0, sizeof(*ndsHeader));
+	tonccpy(ndsHeader, headerData, CARD_NDS_HEADER_SIZE);
+
 	// Check header CRC
-	if (ndsHeader->headerCRC16 != swiCRC16(0xFFFF, (void*)ndsHeader, 0x15E)) {
+	if (!headerValid(headerData)) {
 		return ERR_HEAD_CRC;
 	}
 
-	/*
-	// Check logo CRC
-	if (ndsHeader->logoCRC16 != 0xCF56) {
-		return ERR_LOGO_CRC;
-	}
-	*/
-
-	// Initialise blowfish encryption for KEY1 commands and decrypting the secure area
-	gameCode = (GameCode*)ndsHeader->gameCode;
-	init_keycode (gameCode->key, 2, 8, 0);
-
-	// Port 40001A4h setting for normal reads (command B7)
-	portFlags = ndsHeader->cardControl13 & ~CARD_BLK_SIZE(7);
-	// Port 40001A4h setting for KEY1 commands   (usually 001808F8h)
-	portFlagsKey1 = CARD_ACTIVATE | CARD_nRESET | (ndsHeader->cardControl13 & (CARD_WR|CARD_CLK_SLOW)) |
-		((ndsHeader->cardControlBF & (CARD_CLK_SLOW|CARD_DELAY1(0x1FFF))) + ((ndsHeader->cardControlBF & CARD_DELAY2(0x3F)) >> 16));
-
-	// Adjust card transfer method depending on the most significant bit of the chip ID
 	normalChip = ((*chipID) & 0x80000000) != 0;		// ROM chip ID MSB
-	if (!normalChip) {
-		portFlagsKey1 |= CARD_SEC_LARGE;
-	}
+
+	// Port 40001A4h setting for normal reads (command B7). These are always KEY2 encrypted, and the firmware turns the
+	// flags for it on as well, as they can be missing in the header
+	portFlags = (ndsHeader->cardControl13 & ~(CARD_BLK_SIZE(7) | CARD_WR)) | CARD_SEC_CMD | CARD_SEC_EN | CARD_SEC_DAT;
+
+	// Port 40001A4h setting for KEY1 commands (usually 001808F8h). The bios enforces a minimum for both gaps
+	u32 clock = (ndsHeader->cardControl13 | ndsHeader->cardControlBF) & CARD_CLK_SLOW;
+	u32 gap1 = ndsHeader->cardControlBF & 0x1FFF;
+	u32 gap2 = (ndsHeader->cardControlBF >> 16) & 0x3F;
+	if (gap1 < 0x8F8) gap1 = 0x8F8;
+	if (gap2 < 0x18) gap2 = 0x18;
+	u32 key1Flags = CARD_ACTIVATE | CARD_nRESET | clock | CARD_DELAY1(gap1 + gap2);
+	if (!normalChip) key1Flags |= CARD_SEC_LARGE;
+	u32 secureFlags = CARD_ACTIVATE | CARD_nRESET | CARD_SEC_EN | CARD_SEC_DAT
+		| (ndsHeader->cardControlBF & CARD_CLK_SLOW) | CARD_DELAY1(gap1) | CARD_DELAY2(gap2);
+	u16 readTimeout = ndsHeader->readTimeout;
 
 	// 3Ciiijjj xkkkkkxx - Activate KEY1 Encryption Mode
+	init_keycode (((GameCode*)ndsHeader->gameCode)->key, 2, 8, 0);
 	initKey1Encryption (cmdData, 0);
-	cardPolledTransfer((ndsHeader->cardControl13 & (CARD_WR|CARD_nRESET|CARD_CLK_SLOW)) | CARD_ACTIVATE, NULL, 0, cmdData);
+	cardPolledTransfer(CARD_ACTIVATE | CARD_nRESET | (ndsHeader->cardControl13 & CARD_CLK_SLOW), NULL, 0, cmdData);
 
 	// 4llllmmm nnnkkkkk - Activate KEY2 Encryption Mode
-	createEncryptedCommand (CARD_CMD_ACTIVATE_SEC, cmdData, 0);
-
-	if (normalChip) {
-		cardPolledTransfer(portFlagsKey1, NULL, 0, cmdData);
-		cardDelay(ndsHeader->readTimeout);
-	}
-	cardPolledTransfer(portFlagsKey1, NULL, 0, cmdData);
+	key1Command (CARD_CMD_ACTIVATE_SEC, 0, key1Flags, NULL, 0, readTimeout);
 
 	// Set the KEY2 encryption registers
 	REG_ROMCTRL = 0;
@@ -340,63 +272,35 @@ int cardInit (tNDSHeaderExt* ndsHeader, u32* chipID)
 	REG_ROMCTRL = CARD_nRESET | CARD_SEC_SEED | CARD_SEC_EN | CARD_SEC_DAT;
 
 	// Update the DS card flags to suit KEY2 encryption
-	portFlagsKey1 |= CARD_SEC_EN | CARD_SEC_DAT;
+	key1Flags |= CARD_SEC_EN | CARD_SEC_DAT;
 
 	// 1lllliii jjjkkkkk - 2nd Get ROM Chip ID / Get KEY2 Stream
-	createEncryptedCommand (CARD_CMD_SECURE_CHIPID, cmdData, 0);
+	key1Command (CARD_CMD_SECURE_CHIPID, 0, key1Flags | CARD_BLK_SIZE(7), NULL, 0, readTimeout);
 
-	if (normalChip) {
-		cardPolledTransfer(portFlagsKey1, NULL, 0, cmdData);
-		cardDelay(ndsHeader->readTimeout);
-	}
-	cardPolledTransfer(portFlagsKey1 | CARD_BLK_SIZE(7), NULL, 0, cmdData);
-
-	// 2bbbbiii jjjkkkkk - Get Secure Area Block
-	portFlagsSecRead = (ndsHeader->cardControlBF & (CARD_CLK_SLOW|CARD_DELAY1(0x1FFF)|CARD_DELAY2(0x3F)))
-		| CARD_ACTIVATE | CARD_nRESET | CARD_SEC_EN | CARD_SEC_DAT;
-
-    int secureAreaOffset = 0;
-	for (secureBlockNumber = 4; secureBlockNumber < 8; secureBlockNumber++) {
-		createEncryptedCommand (CARD_CMD_SECURE_READ, cmdData, secureBlockNumber);
-
-		if (normalChip) {
-			cardPolledTransfer(portFlagsSecRead, NULL, 0, cmdData);
-			cardDelay(ndsHeader->readTimeout);
-			for (i = 8; i > 0; i--) {
-				cardPolledTransfer(portFlagsSecRead | CARD_BLK_SIZE(1), secureArea + secureAreaOffset, 0x200, cmdData);
-				secureAreaOffset += 0x200/sizeof(u32);
-			}
-		} else {
-			cardPolledTransfer(portFlagsSecRead | CARD_BLK_SIZE(4) | CARD_SEC_LARGE, secureArea + secureAreaOffset, 0x1000, cmdData);
-			secureAreaOffset += 0x1000/sizeof(u32);
+	// 2bbbbiii jjjkkkkk - Get Secure Area Block. Cards with the arm9 binary outside of 0x4000-0x7FFF dont have one
+	u32 arm9Src = ndsHeader->arm9romOffset;
+	bool hasSecureArea = (arm9Src >= CARD_SECURE_AREA_OFFSET) && (arm9Src < CARD_DATA_OFFSET);
+	if (hasSecureArea) {
+		for (u32 block = arm9Src >> 12; block < (CARD_DATA_OFFSET >> 12); block++) {
+			key1Command (CARD_CMD_SECURE_READ, block, secureFlags,
+				secureArea + ((block << 12) - CARD_SECURE_AREA_OFFSET)/sizeof(u32), 0x1000, readTimeout);
 		}
 	}
 
 	// Alllliii jjjkkkkk - Enter Main Data Mode
-	createEncryptedCommand (CARD_CMD_DATA_MODE, cmdData, 0);
+	key1Command (CARD_CMD_DATA_MODE, 0, key1Flags, NULL, 0, readTimeout);
 
-	if (normalChip) {
-		cardPolledTransfer(portFlagsKey1, NULL, 0, cmdData);
-		cardDelay(ndsHeader->readTimeout);
-    }
-	cardPolledTransfer(portFlagsKey1, NULL, 0, cmdData);
+	// B8 - 3rd Get ROM Chip ID. The firmware keeps comparing this with the stored id to see if the card was removed, so
+	// store this one. Flashcarts dont always return the same id as for the first command
+	*chipID = readMainID();
 
-    //CycloDS doesn't like the dsi secure area being decrypted
-    if ((ndsHeader->arm9romOffset != 0x4000) || secureArea[0] || secureArea[1]) {
-		 decryptSecureArea (gameCode->key, secureArea, 0);
-	}
+	if (hasSecureArea) {
+		u32* start = secureArea + ((arm9Src & ~0xFFF) - CARD_SECURE_AREA_OFFSET)/sizeof(u32);
+		decryptSecureArea (((GameCode*)ndsHeader->gameCode)->key, start, 0);
 
-	if (secureArea[0] == 0x72636e65 /*'encr'*/ && secureArea[1] == 0x6a624f79 /*'yObj'*/) {
-		// Secure area exists, so just clear the tag
-		secureArea[0] = 0xe7ffdeff;
-		secureArea[1] = 0xe7ffdeff;
-	} else {
-		// Secure area tag is not there, so destroy the entire secure area
-		for (i = 0; i < 0x200; i ++) {
-			secureArea[i] = 0xe7ffdeff;
-		}
-		// Disabled error checks on secure area. This was able to boot a DS-Xtreme. May increase flashcart compatiblity drastically.
-		// return normalChip ? ERR_SEC_NORM : ERR_SEC_OTHR;
+		// Clear the tag if there is one, otherwise destroy the encrypted part. Not an error, flashcarts dont have it
+		bool hasTag = (start[0] == 0x72636e65 /*'encr'*/ && start[1] == 0x6a624f79 /*'yObj'*/);
+		for (int i = 0; i < (hasTag ? 2 : 0x200); i++) start[i] = 0xe7ffdeff;
 	}
 
 	return ERR_NONE;
@@ -404,27 +308,12 @@ int cardInit (tNDSHeaderExt* ndsHeader, u32* chipID)
 
 void cardRead (u32 src, u32* dest, size_t size)
 {
-	tNDSHeaderExt* ndsHeader = (tNDSHeaderExt*)headerData;
-
 	size_t readSize;
 
-	if (src > ndsHeader->romSize) {
-		switchToTwlBlowfish(ndsHeader);
-	}
-
-	if (src < CARD_SECURE_AREA_OFFSET) {
-		return;
-	} else if (src < CARD_DATA_OFFSET) {
+	if (src >= CARD_SECURE_AREA_OFFSET && src < CARD_DATA_OFFSET) {
 		// Read data from secure area
 		readSize = src + size < CARD_DATA_OFFSET ? size : CARD_DATA_OFFSET - src;
 		tonccpy (dest, (u8*)secureArea + src - CARD_SECURE_AREA_OFFSET, readSize);
-		src += readSize;
-		dest += readSize/sizeof(*dest);
-		size -= readSize;
-	} else if ((ndsHeader->unitCode != 0) && (src >= ndsHeader->arm9iromOffset) && (src < ndsHeader->arm9iromOffset+CARD_SECURE_AREA_SIZE)) {
-		// Read data from secure area
-		readSize = src + size < (ndsHeader->arm9iromOffset+CARD_SECURE_AREA_SIZE) ? size : (ndsHeader->arm9iromOffset+CARD_SECURE_AREA_SIZE) - src;
-		tonccpy (dest, (u8*)secureArea + src - ndsHeader->arm9iromOffset, readSize);
 		src += readSize;
 		dest += readSize/sizeof(*dest);
 		size -= readSize;
