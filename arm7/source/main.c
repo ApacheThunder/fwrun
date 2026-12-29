@@ -71,7 +71,12 @@ int main() {
 	irqEnable(IRQ_VBLANK | IRQ_VCOUNT | IRQ_NETWORK);
 
 	setPowerButtonCB(powerButtonCB);
-		
+
+	if (isDSiMode()) {
+		i2cWriteRegister(0x4A, 0x12, 0x00);	// Press power-button for auto-reset
+		i2cWriteRegister(0x4A, 0x70, 0x01);	// Bootflag = Warmboot/SkipHealthSafety
+	}
+	
 	// Keep the ARM7 mostly idle
 	while (!exitflag) { swiWaitForVBlank();	}
 	return 0;
