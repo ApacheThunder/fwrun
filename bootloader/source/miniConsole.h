@@ -76,7 +76,7 @@ void miniconsolePrintChar(char c) {
 	}
 }
 
-void miniconsoleCls(char mode) {
+static inline void miniconsoleCls(char mode) {
 	int i = 0;
 	int colTemp,rowTemp;
 

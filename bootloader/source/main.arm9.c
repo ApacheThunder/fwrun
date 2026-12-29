@@ -79,6 +79,11 @@ Red = 00, Yellow = 01, Green = 10, Blue = 11
 
 Written by Chishm
 --------------------------------------------------------------------------*/
+// Errors are followed by ARM7_ERR, and must stay in arm9_errorCode until then
+static inline bool isErrorCode (u32 code) {
+	return code >= ERR_LOAD_NORM && code <= ERR_FIRMNOTFOUND;
+}
+
 static void arm9_errorOutput (u32 code) {
 	Print(NEW_LINE);
 	switch (code) {
@@ -248,7 +253,7 @@ void arm9_main (void) {
 			arm9_errorOutput (arm9_errorCode);
 			// Halt after displaying error code
 			while(1);
-		} else if ((arm9_errorCode != ERR_NONE) && consoleDebugMode) {
+		} else if ((arm9_errorCode != ERR_NONE) && !isErrorCode(arm9_errorCode) && consoleDebugMode) {
 			while(REG_VCOUNT!=191); // Add vblank delay. Arm7 can somtimes go through the status codes pretty quick.
 			while(REG_VCOUNT==191);
 			arm9_errorOutput (arm9_errorCode);
