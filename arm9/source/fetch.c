@@ -21,12 +21,12 @@ void cycleDecBuff() {
 }
 
 void fetchSeek(u32 offset) {
-    printf("seek to %X\n", offset);
+    printf("seek to %X\n", (unsigned int)offset);
     fseek(image, offset, SEEK_SET);
     cycleDecBuff();
     //fseek(image, offset, SEEK_SET);
     base = ftell(image);
-    printf("ftell = %X\n", base);
+    printf("ftell = %X\n", (unsigned int)base);
 }
 
 u8 nextByte(bool encrypted) {

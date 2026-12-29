@@ -50,7 +50,7 @@ int fwRead() {
 	printf("using embedded bios7...");
 	params.key1data = bios7_bin + BIOS7_KEY1_OFFSET;
 #endif
-	printf("got key1 (%X,%X)\n", params.key1data, swiCRC16(0xFFFF, params.key1data, KEY1_SIZE));
+	printf("got key1 (%X,%X)\n", (unsigned int)params.key1data, swiCRC16(0xFFFF, params.key1data, KEY1_SIZE));
 
 	printf("reading header...");
 	image = openFirmware();

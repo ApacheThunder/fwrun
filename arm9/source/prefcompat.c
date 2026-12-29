@@ -62,7 +62,7 @@ void patch_preferences() {
                 continue;
             }
             anyValid = true;
-            printf("fix slot %X flags...\n", i);
+            printf("fix slot %X flags...\n", (unsigned int)i);
             prefSlots[i].valid = MAGIC_VALID; // 3ds sets this value to something dumb and causes firmware to bootloop
             prefSlots[i].crc = swiCRC16(0xFFFF, &prefSlots[i], 0x70);
 #ifndef ONLY_USE_NTRLDR_METHOD

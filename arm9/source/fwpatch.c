@@ -141,9 +141,9 @@ int fwpatch() {
         printf("7n0 needle not found!\n");
         return 1;
     }
-    printf("landmark 7n0 @ 0x%08X\n", sect7n0);
+    printf("landmark 7n0 @ 0x%08X\n", (unsigned int)sect7n0);
     params.gui7.ramaddr = *(u8**)(sect7n0 + OFFSET_GUI7_7N0);
-    printf("gui7 -> 0x%08X\n", params.gui7.ramaddr);
+    printf("gui7 -> 0x%08X\n", (unsigned int)params.gui7.ramaddr);
 
     patchCartLoad(search7, params.boot7.size);
 
@@ -154,10 +154,10 @@ int fwpatch() {
         printf("9n0 needle not found!\n");
         return 1;
     }
-    printf("landmark 9n0 @ 0x%08X\n", sect9n0);
+    printf("landmark 9n0 @ 0x%08X\n", (unsigned int)sect9n0);
     params.gui9.ramaddr = *(u8**)(sect9n0 + OFFSET_GUI9_9N0);
     params.guidata.ramaddr = *(u8**)(sect9n0 + OFFSET_GUIDATA_9N0);
-    printf("gui9 -> 0x%08X\nguidata -> 0x%08X\n", params.gui9.ramaddr, params.guidata.ramaddr);
+    printf("gui9 -> 0x%08X\nguidata -> 0x%08X\n", (unsigned int)params.gui9.ramaddr, (unsigned int)params.guidata.ramaddr);
     
     // apply patches to boot9
     printf("patch boot9\n");

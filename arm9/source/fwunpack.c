@@ -87,12 +87,12 @@ int fwunpack_stage1() {
 
 	params.guidata.romaddr = fw_header->part5_romaddr * 8;
 	
-	printf ("boot9 at 0x%08X\n", params.boot9.romaddr);
-	printf ("boot7 at 0x%08X\n", params.boot7.romaddr);
+	printf ("boot9 at 0x%08X\n", (unsigned int)params.boot9.romaddr);
+	printf ("boot7 at 0x%08X\n", (unsigned int)params.boot7.romaddr);
 	
-	printf ("guidata at 0x%08X\n", params.guidata.romaddr);
-	printf ("gui9 at 0x%08X\n", params.gui9.romaddr);
-	printf ("gui7 at 0x%08X\n", params.gui7.romaddr);
+	printf ("guidata at 0x%08X\n", (unsigned int)params.guidata.romaddr);
+	printf ("gui9 at 0x%08X\n", (unsigned int)params.gui9.romaddr);
+	printf ("gui7 at 0x%08X\n", (unsigned int)params.gui7.romaddr);
 
 	// Start unpacking
 	init_keycode(*(u32*)fw_header->fw_identifier, 2, 0x0C); // idcode (usually "MACP"), level 2
@@ -112,8 +112,8 @@ int fwunpack_stage1() {
 		params.boot7.romaddr = fmheader.part2_romaddr * (4 << ((fmheader.shift_amounts>>6) & 7));
 		params.boot7.ramaddr = (u8*)((fmheader.shift_amounts & 0x1000 ? 0x02800000 : 0x03810000) - fmheader.part2_ramaddr * (4 << ((fmheader.shift_amounts>>9) & 7)));
 
-		printf ("boot9p2 at 0x%08X\n", params.boot9.romaddr);
-		printf ("boot7p2 at 0x%08X\n", params.boot7.romaddr);
+		printf ("boot9p2 at 0x%08X\n", (unsigned int)params.boot9.romaddr);
+		printf ("boot7p2 at 0x%08X\n", (unsigned int)params.boot7.romaddr);
 	}
 	else switch (fw_header->console_type) {
 		case CONSOLE_TYPE_KOREAN_LITE:
@@ -129,20 +129,20 @@ int fwunpack_stage1() {
 	}
 
 	// boot7 cant be unpacked in place before the mpu is reset
-	printf("boot7 -> 0x%08X\n", params.boot7.ramaddr);
+	printf("boot7 -> 0x%08X\n", (unsigned int)params.boot7.ramaddr);
 	printf("unpacking boot7...");
 	if (params.type == FW_FLASHME) params.boot7.size = decompress(params.boot7.romaddr, LOADADDR_BOOT7(params), RELOC_BOOT7);
 	else params.boot7.size = decrypt_decompress(params.boot7.romaddr, LOADADDR_BOOT7(params), RELOC_BOOT7);
-	printf("0x%04X\n", params.boot7.size);
-	printf("tmp 0x%08X\n", params.boot7.tmpaddr);
+	printf("0x%04X\n", (unsigned int)params.boot7.size);
+	printf("tmp 0x%08X\n", (unsigned int)params.boot7.tmpaddr);
 	if (!params.boot7.size) return 1;
 
-	printf("boot9 -> 0x%08X\n", params.boot9.ramaddr);
+	printf("boot9 -> 0x%08X\n", (unsigned int)params.boot9.ramaddr);
 	printf("unpacking boot9...");
 	if (params.type == FW_FLASHME) params.boot9.size = decompress(params.boot9.romaddr, LOADADDR_BOOT9(params), RELOC_BOOT9);
 	else params.boot9.size = decrypt_decompress(params.boot9.romaddr, LOADADDR_BOOT9(params), RELOC_BOOT9);
-	printf("0x%04X\n", params.boot9.size);
-	printf("tmp 0x%08X\n", params.boot9.tmpaddr);
+	printf("0x%04X\n", (unsigned int)params.boot9.size);
+	printf("tmp 0x%08X\n", (unsigned int)params.boot9.tmpaddr);
 	if (!params.boot9.size) return 1;
 
 	return 0;
@@ -155,9 +155,9 @@ int decompress345(fwAddrs* addrs, bool alloc) {
 	memset(smol, 0, 32);
 	fetchSeek(addrs->romaddr);
 	nextBlock(smol, 32);
-	printf("+4 = %X\n", *((u32*)&smol[4]));
+	printf("+4 = %X\n", (unsigned int)*((u32*)&smol[4]));
 	addrs->size = part345_decompress(NULL, smol);
-	printf("0x%04X\n", addrs->size);
+	printf("0x%04X\n", (unsigned int)addrs->size);
 	if (!addrs->size) return 1;
 
 	// allocate a source and destination buffer
