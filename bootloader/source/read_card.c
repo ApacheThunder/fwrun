@@ -170,6 +170,19 @@ static bool headerValid (const u32* header) {
 	return ((const u16*)header)[0x15E/2] == swiCRC16(0xFFFF, (void*)header, 0x15E);
 }
 
+// Arm7 and arm9 each have their own ROMCTRL, and the card is in reset while the one of the cpu that owns the slot has
+// CARD_nRESET off. Turning the slot off clears it in both. If it stays off for arm9, the card is reset the first time
+// that the firmware menu or a game uses it from arm9, and doesnt understand encrypted commands any more.
+// So turn it on in both before the card is started.
+// https://problemkaputt.de/gbatek.htm#dscartridgeioports (Cart Reset)
+static void releaseReset (void) {
+	ipcSendState(ARM7_CARDON);
+	while (ipcRecvState() != ARM9_CARDON);
+	REG_ROMCTRL = CARD_nRESET;
+	ipcSendState(ARM7_LOADBIN);
+	while (ipcRecvState() != ARM9_READY);
+}
+
 // Turn the card slot off and on. This also puts the card in reset. (DSi only)
 // https://problemkaputt.de/gbatek.htm#dsicontrolregistersscfg
 static void powerCycleSlot (void) {
@@ -183,6 +196,7 @@ static void powerCycleSlot (void) {
 	waitFrames(2);
 	REG_SCFG_MC = (REG_SCFG_MC & ~0x0C) | 0x08;		// on
 	waitFrames(2);
+	releaseReset();
 }
 
 // Release the card from reset and read its header and chip id. startFrames is how long the card gets to start
@@ -264,7 +278,7 @@ int cardInit (tNDSHeaderExt* ndsHeader, u32* chipID, const u32* knownHeader, u32
 	key1Command (CARD_CMD_ACTIVATE_SEC, 0, key1Flags, NULL, 0, readTimeout);
 
 	// Set the KEY2 encryption registers
-	REG_ROMCTRL = 0;
+	REG_ROMCTRL = CARD_nRESET;	// arm7 can reset the card with this on a DSi, so keep it on
 	REG_CARD_1B0 = cardSeedBytes[ndsHeader->deviceType & 0x07] | (key1data.nnn << 15) | (key1data.mmm << 27) | 0x6000;
 	REG_CARD_1B4 = 0x879b9b05;
 	REG_CARD_1B8 = key1data.mmm >> 5;

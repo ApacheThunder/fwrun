@@ -36,6 +36,7 @@
 #include <nds/timers.h>
 #include <nds/system.h>
 #include <nds/ipc.h>
+#include <nds/card.h>
 
 #include "common.h"
 #include "miniConsole.h"
@@ -253,6 +254,14 @@ void arm9_main (void) {
 			arm9_errorOutput (arm9_errorCode);
 			// Halt after displaying error code
 			while(1);
+		} else if (ipcRecvState() == ARM7_CARDON) {
+			// See releaseReset() in read_card.c
+			REG_EXMEMCNT &= ~ARM7_OWNS_CARD;
+			REG_ROMCTRL = CARD_nRESET;
+			REG_EXMEMCNT |= ARM7_OWNS_CARD;
+			ipcSendState(ARM9_CARDON);
+			while (ipcRecvState() == ARM7_CARDON);
+			ipcSendState(ARM9_READY);
 		} else if ((arm9_errorCode != ERR_NONE) && !isErrorCode(arm9_errorCode) && consoleDebugMode) {
 			while(REG_VCOUNT!=191); // Add vblank delay. Arm7 can somtimes go through the status codes pretty quick.
 			while(REG_VCOUNT==191);
