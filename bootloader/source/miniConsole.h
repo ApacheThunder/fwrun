@@ -27,7 +27,8 @@ static void miniconsoleSetWindow(int x, int y, int width, int height) {
 	cursorY = 0;
 }
 
-void miniNewRow() {
+// The compiler must not turn the loops into memmove calls, as that is in arm7 VRAM where arm9 cant run it
+__attribute__((optimize("no-tree-loop-distribute-patterns"))) void miniNewRow() {
 	cursorY ++;
 	if(cursorY  >= windowHeight)  {
 		int rowCount;
