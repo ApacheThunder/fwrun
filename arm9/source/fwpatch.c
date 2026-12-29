@@ -2,6 +2,7 @@
 // bootcode patcher (a la fw2nds)
 
 #include <stdio.h>
+#include <string.h>
 
 #include "main.h"
 #include "fwunpack.h"
@@ -17,14 +18,14 @@ u8 boot9n0[4] = { 0x14, 0x48, 0x15, 0x49 }; // gui9/guidata tmpaddr and flash lo
 #define OFFSET_GUIDATA_9N0 0x9C
 
 // fw2nds flash load disable patches, originally diffed out of firmware.nds (which was created by Loopy)
-u32 nop9n0[7] = {
-    0x04, // prevents a flash read (gui9?)
-    0x10, // prevents a flash read (gui7?)
-    0x1C, // prevents a crc check (gui9?)
-    0x26, // prevents a crc check (gui7?)
-    0x36, // unknown?
-    0x72, // prevents an flash read (guidata?)
-    0x7C  // prevents a crc check (guidata?)
+static const struct { u8 offset, size; } nop9n0[7] = {
+    { 0x04, 4 }, // prevents a flash read (gui9?)
+    { 0x10, 4 }, // prevents a flash read (gui7?)
+    { 0x1C, 4 }, // prevents a crc check (gui9?)
+    { 0x26, 4 }, // prevents a crc check (gui7?)
+    { 0x36, 2 }, // branch taken if the gui9/gui7 crc is wrong. the next instruction must stay, it loads the status flag
+    { 0x72, 4 }, // prevents an flash read (guidata?)
+    { 0x7C, 4 }  // prevents a crc check (guidata?)
 };
 
 int fwpatch() {
@@ -55,8 +56,7 @@ int fwpatch() {
     // apply patches to boot9
     printf("patch boot9\n");
     for (u32 i = 0; i < 7; i++) {
-        void* nextnop = sect9n0 + nop9n0[i];
-        for (u8* j = nextnop; j < (u8*)nextnop + 4; j++) *(u8*)j = 0;
+        memset(sect9n0 + nop9n0[i].offset, 0, nop9n0[i].size);
     }
 
     return 0;
