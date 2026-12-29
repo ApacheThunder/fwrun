@@ -36,9 +36,10 @@
 #include <nds/timers.h>
 #include <nds/system.h>
 #include <nds/ipc.h>
+#include <nds/card.h>
 
 #include "common.h"
-#include "miniconsole.h"
+#include "miniConsole.h"
 
 volatile int arm9_stateFlag = ARM9_BOOT;
 volatile u32 arm9_errorCode = 0xFFFFFFFF;
@@ -79,6 +80,11 @@ Red = 00, Yellow = 01, Green = 10, Blue = 11
 
 Written by Chishm
 --------------------------------------------------------------------------*/
+// Errors are followed by ARM7_ERR, and must stay in arm9_errorCode until then
+static inline bool isErrorCode (u32 code) {
+	return code >= ERR_LOAD_NORM && code <= ERR_FIRMNOTFOUND;
+}
+
 static void arm9_errorOutput (u32 code) {
 	Print(NEW_LINE);
 	switch (code) {
@@ -248,7 +254,15 @@ void arm9_main (void) {
 			arm9_errorOutput (arm9_errorCode);
 			// Halt after displaying error code
 			while(1);
-		} else if ((arm9_errorCode != ERR_NONE) && consoleDebugMode) {
+		} else if (ipcRecvState() == ARM7_CARDON) {
+			// See releaseReset() in read_card.c
+			REG_EXMEMCNT &= ~ARM7_OWNS_CARD;
+			REG_ROMCTRL = CARD_nRESET;
+			REG_EXMEMCNT |= ARM7_OWNS_CARD;
+			ipcSendState(ARM9_CARDON);
+			while (ipcRecvState() == ARM7_CARDON);
+			ipcSendState(ARM9_READY);
+		} else if ((arm9_errorCode != ERR_NONE) && !isErrorCode(arm9_errorCode) && consoleDebugMode) {
 			while(REG_VCOUNT!=191); // Add vblank delay. Arm7 can somtimes go through the status codes pretty quick.
 			while(REG_VCOUNT==191);
 			arm9_errorOutput (arm9_errorCode);

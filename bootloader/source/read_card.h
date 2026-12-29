@@ -123,7 +123,8 @@ typedef struct sNDSHeaderExt {
 } tNDSHeaderExt;
 
 
-int cardInit (tNDSHeaderExt* ndsHeader, u32* chipID);
+// knownHeader and knownChipID are from an earlier successful read. canPowerCycle is if SCFG_MC can be used (DSi)
+int cardInit (tNDSHeaderExt* ndsHeader, u32* chipID, const u32* knownHeader, u32 knownChipID, bool canPowerCycle);
 
 void cardRead (u32 src, u32* dest, size_t size);
 

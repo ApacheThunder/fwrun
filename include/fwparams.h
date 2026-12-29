@@ -47,4 +47,16 @@ typedef struct {
     fwType type;
     u32 isDsi;
 	u32 hasCart;
+	// what the arm9 read from the card, only set if the header checksum is right
+	u32 cardChipID;
+	u32 cardHeader[0x200/4];
 } fwunpackParams;
+
+// Location of the user settings offset (in units of 8 bytes) in the flash header
+#define FW_USER_SETTINGS_PTR 0x20
+
+// The two user settings slots are the last 0x200 bytes of the flash chip.
+// Known sizes: 128K (dsi/3ds), 256K (nds), 512K (ique/korean).
+static inline bool isValidSettingsAddr(u32 addr) {
+    return addr == 0x1FE00 || addr == 0x3FE00 || addr == 0x7FE00;
+}

@@ -7,11 +7,11 @@
 #include <string.h>
 #include <fat.h>
 
+#include "config.h"
 #include "fwpatch.h"
 #include "loader_arm9.h"
 #include "prefcompat.h"
 #include "encryption.h"
-#include "read_card.h"
 #include "nds_card.h"
 #include "tonccpy.h"
 
@@ -37,9 +37,11 @@ int fwRead() {
 
 #ifndef EMBEDDED_BIOS7
 	printf("reading bios7.bin...");
-	FILE* bios7 = fopen("bios7.bin", "rb");
-	if (!bios7)bios7 = fopen("nds/bios7.bin", "rb");
-	if (!bios7) return 1;
+	FILE* bios7 = openDataFile("bios7.bin");
+	if (!bios7) {
+		printf("\nbios7.bin not found!\n");
+		return 1;
+	}
 	fseek(bios7, BIOS7_KEY1_OFFSET, SEEK_SET);
 	params.key1data = malloc(KEY1_SIZE);
 	fread(params.key1data, 1, KEY1_SIZE, bios7);
@@ -51,9 +53,11 @@ int fwRead() {
 	printf("got key1 (%X,%X)\n", params.key1data, swiCRC16(0xFFFF, params.key1data, KEY1_SIZE));
 
 	printf("reading header...");
-	image = fopen("firmware.bin", "rb");
-	if (!image)image = fopen("/nds/firmware.bin", "rb");
-	if (!image) return 1;
+	image = openFirmware();
+	if (!image) {
+		printf("\n%s%s not found!\n", config.firmware[0] == '/' ? "" : config.folder, config.firmware);
+		return 1;
+	}
 	/*fseek(fw_bin, 0, SEEK_END);
 	size_t fw_size = ftell(fw_bin);
 	fseek(fw_bin, 0, SEEK_SET);*/
@@ -85,6 +89,38 @@ void ShowText() {
 	BG_PALETTE_SUB[255] = RGB15(0,0,0);
 }
 
+void HideText() {
+	BG_PALETTE_SUB[255] = RGB15(31,31,31);
+}
+
+void warn(const char* message) {
+	ShowText();
+	printf("\n%s\nPress A to continue...\n", message);
+	do {
+		swiWaitForVBlank();
+		scanKeys();
+	} while (!(keysDown() & KEY_A));
+	#ifndef DEBUGMODE
+	HideText();
+	#endif
+}
+
+// Returns if the card can be used. Remembers its header, in case the bootloader cant read it again
+static bool useCard(const u32* header, u32 chipID) {
+	if (isValidHeader(header)) {
+		memcpy(params.cardHeader, header, sizeof(params.cardHeader));
+		params.cardChipID = chipID;
+		return true;
+	}
+	const u16* header16 = (const u16*)header;
+	ShowText();
+	printf("\nchip id    %08X\nstart      %08X %08X\nlogo crc   %04X\nheader crc %04X, should be %04X\n",
+		(unsigned int)chipID, (unsigned int)header[0], (unsigned int)header[1], header16[0x15C/2],
+		header16[0x15E/2], swiCRC16(0xFFFF, (void*)header, 0x15E));
+	warn("The DS Card couldn't be read.\nStarting without it.");
+	return false;
+}
+
 int main(void) {
 
 	InitGUI();
@@ -92,11 +128,10 @@ int main(void) {
 	ShowText();
 	#endif
 
+	memset(&params, 0, sizeof params);
 	params.isDsi = isDSiMode();
-	params.hasCart = 0;
 	
 	printf("fwrun\n\n");
-	memset(&params, sizeof params, 1);
 
 	if (!fatInitDefault()) {
 		ShowText();
@@ -104,6 +139,8 @@ int main(void) {
 		hang();
 		return 1;
 	}
+
+	loadConfig();
 
 	if (fwRead()) {
 		ShowText();
@@ -113,7 +150,12 @@ int main(void) {
 	}
 
 	printf("1) begin unpacking\n");
-	fwunpack_stage1();
+	if (fwunpack_stage1()) {
+		ShowText();
+		printf("unpacking boot code failed!\n");
+		hang();
+		return 1;
+	}
 
 	printf("2) patch bootcode\n");
 	if (fwpatch()) {
@@ -124,7 +166,12 @@ int main(void) {
 	}
 
 	printf("3) finish unpacking\n");
-	fwunpack_stage3();
+	if (fwunpack_stage3()) {
+		ShowText();
+		printf("unpacking gui failed!\n");
+		hang();
+		return 1;
+	}
 
 	printf("4) patch preferences\n");
 	patch_preferences();
@@ -154,17 +201,20 @@ int main(void) {
 			getHeader (ndsHeader);
 		} while (ndsHeader[0] == 0xFFFFFFFF);
 		if (!noCart) {
-			params.hasCart = 0x00000001;
 			for(int i = 0; i < 30; i++)swiWaitForVBlank();
+			getHeader (ndsHeader);
+			if (useCard(ndsHeader, getChipID())) params.hasCart = 0x00000001;
 		}
 		consoleClear();
 	} else if (REG_SCFG_EXT & BIT(31)) {
 		bool CartWasMissing = (REG_SCFG_MC == 0x11);
 		if (!CartWasMissing) {
-			ALIGN(4) sNDSHeaderExt* ndsHeaderExt = (sNDSHeaderExt*)malloc(sizeof(sNDSHeaderExt));
-			if (REG_SCFG_MC == 0x10)enableSlot1();
-			cardInit(ndsHeaderExt);
-			params.hasCart = 0x00000001;
+			static u32 cardHeader[0x200/sizeof(u32)];
+			u32 chipID = 0;
+			// boot without the cart if it cant be read
+			checkCard(cardHeader, &chipID);
+			if (useCard(cardHeader, chipID)) params.hasCart = 0x00000001;
+			consoleClear();
 		}
 	}
 	

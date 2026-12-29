@@ -27,6 +27,9 @@ extern "C" {
 
 
 void getHeader (u32* ndsHeader);
+bool checkCard (u32* ndsHeader, u32* chipID);
+bool isValidHeader (const u32* ndsHeader);
+u32 getChipID (void);
 
 
 #ifdef __cplusplus

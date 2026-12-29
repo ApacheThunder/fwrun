@@ -50,6 +50,10 @@ int decompressAll(u32 offset, u8** dest, bool alloc, bool decrypt) {
 	decompressed_size |= nextByte(decrypt) << 16;
 
 	if (alloc) *dest = malloc(decompressed_size);
+	if (!*dest) {
+		printf("OUT OF MEMORY\n");
+		return 0;
+	}
 
 	switch (compression_type) {
 		case COMPRESSION_TYPE_LZ77:
@@ -101,7 +105,7 @@ int fwunpack_stage1() {
 		printf ("flashme, use part2\n");
 		fwHeader fmheader;
 		fetchSeek(0x3F680);
-		nextBlock(&fmheader, sizeof(fwHeader));
+		nextBlock((u8*)&fmheader, sizeof(fwHeader));
 		params.boot9.romaddr = fmheader.part1_romaddr * (4 << ((fmheader.shift_amounts>>0) & 7));
 		params.boot9.ramaddr = (u8*)(0x02800000 - fmheader.part1_ramaddr * (4 << ((fmheader.shift_amounts>>3) & 7)));
 
@@ -131,6 +135,7 @@ int fwunpack_stage1() {
 	else params.boot7.size = decrypt_decompress(params.boot7.romaddr, LOADADDR_BOOT7(params), RELOC_BOOT7);
 	printf("0x%04X\n", params.boot7.size);
 	printf("tmp 0x%08X\n", params.boot7.tmpaddr);
+	if (!params.boot7.size) return 1;
 
 	printf("boot9 -> 0x%08X\n", params.boot9.ramaddr);
 	printf("unpacking boot9...");
@@ -138,12 +143,13 @@ int fwunpack_stage1() {
 	else params.boot9.size = decrypt_decompress(params.boot9.romaddr, LOADADDR_BOOT9(params), RELOC_BOOT9);
 	printf("0x%04X\n", params.boot9.size);
 	printf("tmp 0x%08X\n", params.boot9.tmpaddr);
+	if (!params.boot9.size) return 1;
 
 	return 0;
 
 }
 
-void decompress345(fwAddrs* addrs, bool alloc) {
+int decompress345(fwAddrs* addrs, bool alloc) {
 	// get the final decompressed size
 	u8 smol[32];
 	memset(smol, 0, 32);
@@ -152,11 +158,17 @@ void decompress345(fwAddrs* addrs, bool alloc) {
 	printf("+4 = %X\n", *((u32*)&smol[4]));
 	addrs->size = part345_decompress(NULL, smol);
 	printf("0x%04X\n", addrs->size);
+	if (!addrs->size) return 1;
 
 	// allocate a source and destination buffer
 	printf("allocate buffers...\n");
 	if (alloc) addrs->tmpaddr = malloc(addrs->size);
 	u8* tmpsrc = malloc(addrs->size);
+	if (!tmpsrc || (alloc && !addrs->tmpaddr)) {
+		printf("OUT OF MEMORY\n");
+		free(tmpsrc);
+		return 1;
+	}
 
 	// read the compressed data into memory
 	printf("read data...\n");
@@ -171,18 +183,20 @@ void decompress345(fwAddrs* addrs, bool alloc) {
 	// (this is very messy but keeps other stuff from messing with our data)
 	printf("free src buffer...\n");
 	free(tmpsrc);
+
+	return 0;
 }
 
 int fwunpack_stage3() {
 
 	printf("unpacking gui7...");
-	decompress345(&params.gui7, RELOC_GUI7);
+	if (decompress345(&params.gui7, RELOC_GUI7)) return 1;
 
 	printf("unpacking gui9...");
-	decompress345(&params.gui9, RELOC_GUI9);
+	if (decompress345(&params.gui9, RELOC_GUI9)) return 1;
 
 	printf("unpacking guidata...");
-	decompress345(&params.guidata, RELOC_GUIDATA);
+	if (decompress345(&params.guidata, RELOC_GUIDATA)) return 1;
 
 	return 0;
 

@@ -49,7 +49,8 @@ enum ARM9_STATE {
 	ARM9_START = 1,
 	ARM9_RESET = 2,
 	ARM9_READY = 3,
-	ARM9_MEMCLR = 4
+	ARM9_MEMCLR = 4,
+	ARM9_CARDON = 5
 };
 
 enum ARM7_STATE {
@@ -61,7 +62,8 @@ enum ARM7_STATE {
 	ARM7_LOADBIN = 5,
 	ARM7_HOOKBIN = 6,
 	ARM7_BOOTBIN = 7,
-	ARM7_ERR = 8
+	ARM7_ERR = 8,
+	ARM7_CARDON = 9
 };
 
 extern volatile u32 arm9_errorCode;
@@ -75,7 +77,8 @@ static inline void dmaFill(const void* src, void* dest, uint32 size) {
 }
 
 static inline void copyLoop (u32* dest, const u32* src, size_t size) {
-	do { *dest++ = *src++; } while (size -= 4);
+	// Rounds up to whole words. Safe for sizes that are zero or not a multiple of 4.
+	for (size_t i = 0; i < size; i += 4) *dest++ = *src++;
 }
 
 static inline void ipcSendState(uint8_t state) {

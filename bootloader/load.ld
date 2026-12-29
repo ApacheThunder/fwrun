@@ -48,6 +48,7 @@ SECTIONS
 	{
 		__arm9_start = . ;
 		*.arm9.*(.text*)
+		*.arm9.*(.rodata*)	/* arm9 cant read the vram that the rest of the rodata is in */
 		*.arm9.*(.data*)
 		__arm9_bss_start = ABSOLUTE(.);
 		*.arm9.*(.bss*)

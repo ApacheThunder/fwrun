@@ -32,7 +32,11 @@ CFLAGS	:=	-g -Wall -O2 \
 			$(ARCH)
 
 CFLAGS	+=	$(INCLUDE) -DARM7
-# CFLAGS	+=	$(INCLUDE) -DARM7 -DEBUGMODE
+
+# make DEBUG=1 shows boot status text (run make clean first)
+ifeq ($(DEBUG),1)
+CFLAGS	+=	-DDEBUGMODE
+endif
 
 ASFLAGS	:=	-g $(ARCH) $(INCLUDE)
 # LDFLAGS	:=	-nostartfiles -T$(CURDIR)/../load.ld -g $(ARCH) -Wl,-Map,$(TARGET).map
