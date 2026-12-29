@@ -42,6 +42,11 @@ ASFLAGS	:=	-g $(ARCH) $(INCLUDE)
 # LDFLAGS	:=	-nostartfiles -T$(CURDIR)/../load.ld -g $(ARCH) -Wl,-Map,$(TARGET).map
 LDFLAGS	=	-nostartfiles -T $(TOPDIR)/load.ld -g $(ARCH) -Wl,-Map,$(TARGET).map
 
+# The bootloader's code and data share the same memory, which newer linkers warn about. Older ones dont know the option
+ifneq ($(findstring no-warn-rwx-segments,$(shell $(PREFIX)ld --help)),)
+LDFLAGS	+=	-Wl,--no-warn-rwx-segments
+endif
+
 LIBS	:= -lnds7
 
 #---------------------------------------------------------------------------------

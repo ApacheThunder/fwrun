@@ -77,7 +77,7 @@ void apply_keycode(u32 modulo) {
 
 void init_keycode(u32 idcode, u32 level, u32 modulo) {
 	memcpy(keybuf, params.key1data, KEY1_SIZE);
-	printf("keybuff %X\n", keybuf);
+	printf("keybuff %X\n", (unsigned int)keybuf);
 	*((u32*)&keycode[0]) = idcode;
 	*((u32*)&keycode[4]) = idcode/2;
 	*((u32*)&keycode[8]) = idcode*2;

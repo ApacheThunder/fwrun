@@ -103,11 +103,10 @@ uint32_t crc32(const char *buf, size_t size)
 {
 	uint32_t crc = (uint32_t)~0;
 	const char *p;
-	size_t len, nr;
+	size_t nr;
 
-	len = 0;
 	nr=size;
-	for (len += nr, p = buf; nr--; ++p)
+	for (p = buf; nr--; ++p)
 	{
 		_CRC32_(crc, *p);
 	}
