@@ -173,20 +173,10 @@ void arm9_main (void) {
 		REG_MBK8 = 0x00003000;
 	}
 	
-	#ifdef DEBUGMODE
+#ifdef DEBUGMODE
 	consoleDebugMode = true;
-	#endif
-	
-	register int i;
-
-	//set shared ram to ARM7
-	WRAM_CR = 0x03;
-	
-	// Disable interrupts
-	REG_IME = 0;
-	REG_IE = 0;
-	REG_IF = ~0;
-	
+#endif
+		
 	if (consoleDebugMode)arm9_errorCode = ERR_STS_START;
 
 	// Synchronise start
@@ -196,53 +186,30 @@ void arm9_main (void) {
 	ipcSendState(ARM9_MEMCLR);
 
 	arm9_clearCache();
-
-	for (i=0; i<16*1024; i+=4) {  //first 16KB
-		(*(vu32*)(i+0x00000000)) = 0x00000000;      //clear ITCM
-		(*(vu32*)(i+0x00800000)) = 0x00000000;      //clear DTCM
-	}
-
-	for (i=16*1024; i<32*1024; i+=4) {  //second 16KB
-		(*(vu32*)(i+0x00000000)) = 0x00000000;      //clear ITCM
-	}
-
-	(*(vu32*)0x00803FFC) = 0;   //IRQ_HANDLER ARM9 version
-	(*(vu32*)0x00803FF8) = ~0;  //VBLANK_INTR_WAIT_FLAGS ARM9 version
 	
-	
-	// Clear out FIFO
-	REG_IPC_FIFO_CR = IPC_FIFO_ENABLE | IPC_FIFO_SEND_CLEAR;
-	REG_IPC_FIFO_CR = 0;
+	register int i, reg;
 
-	// Blank out VRAM
-	VRAM_A_CR = 0x80;
-	VRAM_B_CR = 0x80;
-// Don't mess with the VRAM used for execution
-//	VRAM_D_CR = 0x80; 
-	VRAM_E_CR = 0x80;
-	VRAM_F_CR = 0x80;
-	VRAM_G_CR = 0x80;
-	VRAM_H_CR = 0x80;
-	VRAM_I_CR = 0x80;
-
-	// Clear out ARM9 DMA channels
+	//clear out ARM9 DMA channels
 	for (i=0; i<4; i++) {
 		DMA_CR(i) = 0;
 		DMA_SRC(i) = 0;
 		DMA_DEST(i) = 0;
 		TIMER_CR(i) = 0;
 		TIMER_DATA(i) = 0;
+		for (reg=0; reg<0x1c; reg+=4)*((vu32*)(0x04004104 + ((i*0x1c)+reg))) = 0;//Reset NDMA.
 	}
 	
-	VRAM_A_CR = 0;
-	VRAM_B_CR = 0;
-//	Don't mess with the VRAM used for execution
-//	VRAM_D_CR = 0;
-	VRAM_E_CR = 0;
-	VRAM_F_CR = 0;
-	VRAM_G_CR = 0;
-	VRAM_H_CR = 0;
-	VRAM_I_CR = 0;
+	// Clear out FIFO
+	REG_IPC_SYNC = 0;
+	REG_IPC_FIFO_CR = IPC_FIFO_ENABLE | IPC_FIFO_SEND_CLEAR;
+	REG_IPC_FIFO_CR = 0;
+
+#ifndef DEBUGMODE
+	VRAM_CR = (VRAM_CR & 0xFFFF0000) | 0x00008080;
+#endif
+	
+	//set shared ram to ARM7
+	WRAM_CR = 0x03;
 	
 	defaultFontPalSlot = 31;
 	miniconsoleSetWindow(5, 11, 24, 1); // Set console position for debug text if/when needed.
@@ -269,33 +236,11 @@ void arm9_main (void) {
 			arm9_errorCode = ERR_NONE;
 		}
 	}
-	
-	
-	VRAM_C_CR = 0x80;
-	BG_PALETTE[0] = 0xFFFF;
-	BG_PALETTE_SUB[0] = 0xFFFF;
-	dmaFill((void*)&arm9_BLANK_RAM, BG_PALETTE+1, (2*1024)-2);
-	dmaFill((void*)&arm9_BLANK_RAM, OAM,     2*1024);
-	dmaFill((void*)&arm9_BLANK_RAM, VRAM_A,  272*1024);		// Banks A, B, C
-	// dmaFill((void*)&arm9_BLANK_RAM, VRAM_A,  256*1024);
-	// dmaFill((void*)&arm9_BLANK_RAM, VRAM_D,  272*1024);		// Banks D, E, F, G, H, I
-
-	// Clear out display registers
-	vu16 *mainregs = (vu16*)0x04000000;
-	vu16 *subregs = (vu16*)0x04001000;
-	for (i=0; i<43; i++) { mainregs[i] = 0; subregs[i] = 0; }
-	REG_DISPSTAT = 0;
-	videoSetMode(0);
-	videoSetModeSub(0);
-	
-	VRAM_C_CR = 0;
-	REG_POWERCNT  = 0x820F;
+		
+	REG_IME = 0;
 	REG_EXMEMCNT = 0xE880;
-
 	if (REG_SCFG_EXT & BIT(31))REG_SCFG_EXT = 0x03000000;
 	
-	/*VoidFn arm9code = *(VoidFn*)(0x2FFFE24);
-	arm9code();*/
 	arm9_reset();
 }
 

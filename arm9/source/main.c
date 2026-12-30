@@ -100,9 +100,9 @@ void warn(const char* message) {
 		swiWaitForVBlank();
 		scanKeys();
 	} while (!(keysDown() & KEY_A));
-	#ifndef DEBUGMODE
+#ifndef DEBUGMODE
 	HideText();
-	#endif
+#endif
 }
 
 // Returns if the card can be used. Remembers its header, in case the bootloader cant read it again
@@ -124,9 +124,9 @@ static bool useCard(const u32* header, u32 chipID) {
 int main(void) {
 
 	InitGUI();
-	#ifdef DEBUGMODE
+#ifdef DEBUGMODE
 	ShowText();
-	#endif
+#endif
 
 	memset(&params, 0, sizeof params);
 	params.isDsi = isDSiMode();
