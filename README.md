@@ -1,3 +1,20 @@
+# fwrun deluxe
+
+Thanks to soulpower11 and Claude fwrun now supports enabling fully functional slot1 in DS Firmware booted from a DSi/3DS! Can boot a DS game or flashcart from it as if you were on a real DS/DS Lite! :D
+
+    fwrun.dsi -> For use with Unlaunch/ready to be converted to installed app for DSi System Menu (for HiyaCFW users for example)
+    fwrun.cia -> For use on a 3DS.
+    fwrun.nds -> Can be launched from hbmenu. May also be usable on a DS/DS Lite but I have not tested it on that platform. Would be redundent to do that there anyways. :P
+    fwrun.ini -> Optional configuration file. If booted via Unlaunch/HiyaCFW, this should be on root directory of SD. If launched via something like hbmenu then it can be located in same folder fwrun file is in. This ini file can be used to customize folder path for bios7/firmware files as well as enable/disable the Health and Safety bootsplash.
+
+Required files (unchangd from previous builds):
+
+bios7.rom
+firmware.bin
+
+Both files should be in nds subfolder on SD root (if using default ini file configuration). These files can be obtained by dumping them from a real DS/DS lite via fwtool or similar program. They will not be provided here as they are copyrighted Nintendo property. Please obtain them yourself from a real DS/DS Lite.
+
+
 # fwrun
 
 boot nds firmware dumps on nds/dsi/3ds
@@ -43,3 +60,4 @@ fwrun works without fwrun.ini. to change something, copy the [fwrun.ini](fwrun.i
 
 - chishm (fwunpack (used to parse the firmware header and unpack firmware.bin))
 - devkitPro Team (devkitarm, libnds, nds-bootloader (on which i base my hardware reset/relocate/jump to bootcode stuff))
+- soulpower11 for making slot1 stuff working. (with assistance of Claude AI)
